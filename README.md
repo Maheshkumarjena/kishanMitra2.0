@@ -42,3 +42,4 @@ The Next.js API routes are same-origin with the frontend, so no separate API URL
 ## Sample content
 
 Farm entries are illustrative UI content, marked as sample/demo data. No live farm storage service is assumed or called.
+# kishanMitra2.0
