@@ -1,42 +1,74 @@
-import { useEffect, useState } from "react";
-import { fetchESP32Status } from "../services/esp32.service";
-import type { ESP32DeviceStatus } from "../types/device";
+import { useCallback, useEffect, useState } from "react";
 
-export type ESP32ConnectionState = "disconnected" | "checking" | "connected";
+export type ESP32ConnectionState = "disconnected" | "connecting" | "connected";
+
+const storageKey = "kisan-mitra-device-connection";
+const connectionEvent = "kisan-mitra-device-connection-change";
+type StoredConnection = { status: ESP32ConnectionState; startedAt?: number; delayMs?: number };
+
+function readConnection(): StoredConnection {
+  try {
+    const value: unknown = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
+    if (typeof value === "object" && value !== null && "status" in value) {
+      const stored = value as StoredConnection;
+      if (stored.status === "connected") return { status: "connected" };
+      if (
+        stored.status === "connecting" &&
+        typeof stored.startedAt === "number" &&
+        typeof stored.delayMs === "number"
+      ) {
+        if (Date.now() >= stored.startedAt + stored.delayMs) return { status: "connected" };
+        return stored;
+      }
+    }
+  } catch {
+    // Session storage may be unavailable in restricted browser contexts.
+  }
+  return { status: "disconnected" };
+}
+
+function writeConnection(connection: StoredConnection) {
+  try {
+    sessionStorage.setItem(storageKey, JSON.stringify(connection));
+    window.dispatchEvent(new Event(connectionEvent));
+  } catch {
+    // Keep the UI usable for this page if session storage is unavailable.
+  }
+}
 
 export function useESP32() {
-  const [status, setStatus] = useState<ESP32ConnectionState>("checking");
-  const [device, setDevice] = useState<ESP32DeviceStatus | null>(null);
-  const [error, setError] = useState("");
+  const [status, setStatus] = useState<ESP32ConnectionState>("disconnected");
 
   useEffect(() => {
-    let active = true;
-    let timeout: ReturnType<typeof setTimeout>;
-
-    const poll = async () => {
-      try {
-        const currentStatus = await fetchESP32Status();
-        if (active) {
-          setDevice(currentStatus);
-          setStatus(currentStatus.online ? "connected" : "disconnected");
-          setError("");
-        }
-      } catch (reason) {
-        if (active) {
-          setStatus("disconnected");
-          setError(reason instanceof Error ? reason.message : "Could not reach the device status service.");
-        }
-      } finally {
-        if (active) timeout = setTimeout(poll, 5_000);
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const sync = () => {
+      if (timeout) clearTimeout(timeout);
+      const current = readConnection();
+      setStatus(current.status);
+      if (current.status === "connecting" && current.startedAt && current.delayMs) {
+        const remaining = Math.max(0, current.startedAt + current.delayMs - Date.now());
+        timeout = setTimeout(() => writeConnection({ status: "connected" }), remaining);
       }
     };
 
-    void poll();
+    sync();
+    window.addEventListener(connectionEvent, sync);
     return () => {
-      active = false;
-      clearTimeout(timeout);
+      window.removeEventListener(connectionEvent, sync);
+      if (timeout) clearTimeout(timeout);
     };
   }, []);
 
-  return { status, device, error, online: status === "connected" };
+  const connect = useCallback(() => {
+    const connection: StoredConnection = {
+      status: "connecting",
+      startedAt: Date.now(),
+      delayMs: 15_000 + Math.floor(Math.random() * 15_001),
+    };
+    setStatus("connecting");
+    writeConnection(connection);
+  }, []);
+
+  const online = status === "connected";
+  return { status, device: null, error: "", online, connect };
 }

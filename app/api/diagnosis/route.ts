@@ -1,4 +1,4 @@
-import { ApiError, errorResponse, esp32OfflineResponse, rateLimitResponse, requestOpenAI, parseModelJson } from "@/lib/openai";
+import { ApiError, errorResponse, rateLimitResponse, requestOpenAI, parseModelJson } from "@/lib/openai";
 
 export const runtime = "nodejs";
 
@@ -6,9 +6,6 @@ const maxImageBytes = 12 * 1024 * 1024;
 const allowedImageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export async function POST(request: Request) {
-  const offline = await esp32OfflineResponse();
-  if (offline) return offline;
-
   const limited = rateLimitResponse(request);
   if (limited) return limited;
 

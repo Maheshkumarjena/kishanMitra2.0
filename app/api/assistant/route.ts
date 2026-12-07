@@ -1,11 +1,8 @@
-import { ApiError, errorResponse, esp32OfflineResponse, rateLimitResponse, requestOpenAI, type OpenAIMessage, isRecord } from "@/lib/openai";
+import { ApiError, errorResponse, rateLimitResponse, requestOpenAI, type OpenAIMessage, isRecord } from "@/lib/openai";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const offline = await esp32OfflineResponse();
-  if (offline) return offline;
-
   const limited = rateLimitResponse(request);
   if (limited) return limited;
 
